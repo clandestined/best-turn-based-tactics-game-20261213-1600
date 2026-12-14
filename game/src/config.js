@@ -11,22 +11,15 @@ export const PANEL_X = 798;
 export const PANEL_W = 458;
 
 export const COLORS = {
-  ink: '#101a17',
-  parchment: '#f2e3c2',
-  parchmentDim: '#c9b489',
   panel: '#17251f',
   panelEdge: '#3d5a4a',
   gold: '#e8b44a',
   goldBright: '#ffd97a',
   hero: '#39c2d7',
-  heroDark: '#16697a',
   enemy: '#e0524d',
-  enemyDark: '#7e2a2e',
   moveFill: 'rgba(64, 190, 220, 0.20)',
   moveEdge: 'rgba(150, 235, 255, 0.9)',
-  attackFill: 'rgba(224, 82, 77, 0.30)',
   abilityFill: 'rgba(255, 150, 60, 0.15)',
-  healFill: 'rgba(110, 220, 140, 0.34)',
   text: '#f4ecd8',
   textDim: '#b9c4b2',
   good: '#7ee2a0',
@@ -41,7 +34,7 @@ export const TERRAIN = {
   '~': { name: 'River', cost: 99, def: 0, evade: 0, blurb: 'Impassable. Cross at the bridge.' },
   B: { name: 'Bridge', cost: 1, def: 0, evade: 0, blurb: 'A narrow crossing. No cover here.' },
   E: { name: 'Ember Crack', cost: 1, def: 0, evade: 0, blurb: 'Ending a turn here burns for 3. Knock foes in!' },
-  S: { name: 'Wayshrine', cost: 1, def: 1, evade: 0, blurb: 'Ending a turn here heals 5 and cleanses.' },
+  S: { name: 'Wayshrine', cost: 1, def: 1, evade: 0, blurb: 'Heroes ending a turn here heal 5 and cleanse. Foes gain nothing.' },
   '#': { name: 'Keep Wall', cost: 99, def: 0, evade: 0, blurb: 'Solid stone. Blocks movement and shots.' },
 };
 

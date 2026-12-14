@@ -121,9 +121,7 @@ function handleTile(tile) {
   }
   if (!unit.moved && state.moveTiles.has(tile.x + ',' + tile.y)) {
     heroMoveTo(state, tile);
-    return;
   }
-  if (clicked) state.inspectId = clicked.id;
 }
 
 canvas.addEventListener('mousemove', (event) => {

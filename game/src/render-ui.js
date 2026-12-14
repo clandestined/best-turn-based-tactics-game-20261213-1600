@@ -23,13 +23,20 @@ function panelBox(ctx, x, y, w, h, fill = COLORS.panel) {
   ctx.restore();
 }
 
-function text(ctx, str, x, y, size = 15, color = COLORS.text, align = 'left', weight = 600) {
+function text(ctx, str, x, y, size = 15, color = COLORS.text, align = 'left', weight = 600, maxW = 0) {
   ctx.save();
-  ctx.font = weight + ' ' + size + 'px Georgia, serif';
+  let s = size;
+  ctx.font = weight + ' ' + s + 'px Georgia, serif';
+  while (maxW && ctx.measureText(str).width > maxW && s > 8.5) {
+    s -= 0.5;
+    ctx.font = weight + ' ' + s + 'px Georgia, serif';
+  }
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.fillText(str, x, y);
+  const w = ctx.measureText(str).width;
   ctx.restore();
+  return w;
 }
 
 function wrap(ctx, str, x, y, maxW, size, color, lineH = 19, weight = 600) {
@@ -80,12 +87,12 @@ function drawTopBar(ctx, state) {
   ctx.fillRect(0, 0, VIEW_W, 54);
   ctx.fillStyle = COLORS.gold;
   ctx.fillRect(0, 54, VIEW_W, 2);
-  text(ctx, 'ASHEN BANNER', 24, 36, 27, COLORS.goldBright, 'left', 800);
-  text(ctx, 'turn-based tactics', 262, 36, 15, COLORS.textDim, 'left', 600);
+  const titleW = text(ctx, 'ASHEN BANNER', 24, 36, 27, COLORS.goldBright, 'left', 800);
+  text(ctx, 'turn-based tactics', 24 + titleW + 16, 36, 15, COLORS.textDim, 'left', 600);
   if (state.screen !== 'title') {
     const map = MAPS[state.mapIndex];
-    text(ctx, map.name, 470, 24, 17, COLORS.text, 'left', 800);
-    text(ctx, 'Objective: ' + map.objective, 470, 44, 14, COLORS.textDim);
+    text(ctx, map.name, 486, 24, 17, COLORS.text, 'left', 800, 360);
+    text(ctx, 'Objective: ' + map.objective, 486, 44, 14, COLORS.textDim, 'left', 600, 400);
     const foes = livingUnits(state, 'enemy').length;
     const heroes = livingUnits(state, 'hero').length;
     text(ctx, 'ROUND ' + state.round, 1030, 24, 17, COLORS.goldBright, 'right', 800);
@@ -103,9 +110,9 @@ function drawTurnOrder(ctx, state) {
   const units = state.order
     .map((id) => state.units.find((u) => u.id === id))
     .filter(Boolean);
-  const chipW = Math.min(74, (PANEL_X - 130) / Math.max(1, units.length));
+  const chipW = Math.min(74, (PANEL_X - 140) / Math.max(1, units.length));
   units.forEach((u, i) => {
-    const x = 118 + i * chipW;
+    const x = 132 + i * chipW;
     const isActive = u.id === state.activeId;
     ctx.save();
     ctx.fillStyle = !u.alive ? '#232323' : isActive ? '#5e451a' : u.side === 'hero' ? '#17394a' : '#4a1e20';
@@ -118,18 +125,18 @@ function drawTurnOrder(ctx, state) {
     ctx.stroke();
     ctx.globalAlpha = 1;
     text(ctx, u.name.slice(0, 8), x + (chipW - 5) / 2, y + 17, 12.5,
-      u.alive ? '#ffffff' : '#777777', 'center', 800);
+      u.alive ? '#ffffff' : '#777777', 'center', 800, chipW - 9);
     text(ctx, !u.alive ? 'FALLEN' : isActive ? '— NOW —'
       : classOf(u).name.replace('Pyromancer', 'Pyro'),
       x + (chipW - 5) / 2, y + 33, 10.5,
-      isActive ? COLORS.goldBright : COLORS.textDim, 'center', 700);
+      isActive ? COLORS.goldBright : COLORS.textDim, 'center', 700, chipW - 9);
     ctx.restore();
   });
 }
 
-function statLine(ctx, unit, x, y) {
+function statLine(ctx, state, unit, x, y) {
   const c = classOf(unit);
-  const range = weaponRange({ grid: currentGrid }, unit);
+  const range = weaponRange(state, unit);
   const stats = [
     ['ATK', c.atk + unit.atkBonus], ['DEF', c.def],
     ['MOVE', effectiveMove(unit)], ['RANGE', range.min === range.max ? range.max : range.min + '-' + range.max],
@@ -142,8 +149,6 @@ function statLine(ctx, unit, x, y) {
   });
 }
 
-let currentGrid = [];
-
 function drawActiveCard(ctx, state) {
   const x = PANEL_X;
   const y = 110;
@@ -155,34 +160,40 @@ function drawActiveCard(ctx, state) {
   }
   const c = classOf(unit);
   const sideLabel = unit.side === 'hero' ? 'YOUR TURN' : 'ENEMY TURN';
-  text(ctx, sideLabel, x + 18, y + 26, 13, unit.side === 'hero' ? COLORS.hero : COLORS.enemy, 'left', 800);
-  text(ctx, unit.name + ' · ' + c.name, x + 18, y + 54, 24, '#ffffff', 'left', 800);
-  text(ctx, c.role + ' — ' + c.weapon, x + 250, y + 54, 14, COLORS.textDim);
+  text(ctx, sideLabel, x + 18, y + 24, 13, unit.side === 'hero' ? COLORS.hero : COLORS.enemy, 'left', 800);
+  const statuses = [];
+  if (unit.burn) statuses.push('Burning ' + unit.burn);
+  if (unit.venom) statuses.push('Venom ' + unit.venom);
+  if (unit.marked) statuses.push('Marked');
+  if (unit.slowed) statuses.push('Slowed');
+  if (unit.shield) statuses.push('Shield ' + unit.shield);
+  text(ctx, statuses.length ? statuses.join(' · ') : 'No status effects',
+    x + PANEL_W - 18, y + 24, 12.5, statuses.length ? '#ffb08a' : COLORS.textDim,
+    'right', 700, PANEL_W - 150);
+  text(ctx, unit.name + ' · ' + c.name, x + 18, y + 52, 24, '#ffffff', 'left', 800, 268);
+  text(ctx, c.weapon, x + PANEL_W - 18, y + 52, 14, COLORS.textDim, 'right', 600, 150);
   // HP bar with numbers.
-  const barW = 240;
+  const barW = PANEL_W - 36;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x + 18, y + 64, barW, 14);
+  ctx.fillRect(x + 18, y + 60, barW, 14);
   const frac = Math.max(0, unit.hp / unit.maxHp);
   ctx.fillStyle = frac > 0.5 ? '#5ec95e' : frac > 0.25 ? '#e8b44a' : '#e0524d';
-  ctx.fillRect(x + 18, y + 64, barW * frac, 14);
+  ctx.fillRect(x + 18, y + 60, barW * frac, 14);
+  if (unit.shield) {
+    ctx.fillStyle = '#8ad8ff';
+    ctx.fillRect(x + 18 + barW * frac, y + 60, Math.min(barW * (1 - frac), unit.shield * 6), 14);
+  }
   ctx.save();
   ctx.font = '800 12.5px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = 'rgba(10,16,13,0.9)';
   const hpLabel = 'HP ' + unit.hp + '/' + unit.maxHp + (unit.shield ? '  +Shield ' + unit.shield : '');
-  ctx.strokeText(hpLabel, x + 18 + barW / 2, y + 75);
+  ctx.strokeText(hpLabel, x + 18 + barW / 2, y + 71);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(hpLabel, x + 18 + barW / 2, y + 75);
+  ctx.fillText(hpLabel, x + 18 + barW / 2, y + 71);
   ctx.restore();
-  const statuses = [];
-  if (unit.burn) statuses.push('Burning ' + unit.burn);
-  if (unit.venom) statuses.push('Venom ' + unit.venom);
-  if (unit.marked) statuses.push('Marked');
-  if (unit.slowed) statuses.push('Slowed');
-  text(ctx, statuses.length ? statuses.join(' · ') : 'No status effects',
-    x + 274, y + 75, 13, statuses.length ? '#ffb08a' : COLORS.textDim);
-  statLine(ctx, unit, x + 18, y + 94);
+  statLine(ctx, state, unit, x + 18, y + 88);
 }
 
 function previewBox(ctx, state) {
@@ -226,25 +237,25 @@ function previewBox(ctx, state) {
   if (unit.side === 'hero' && hoverUnit && hoverUnit.side === 'enemy') {
     if (canAttack(state, unit, hoverUnit)) {
       const f = forecast(state, unit, hoverUnit);
-      text(ctx, 'DAMAGE PREVIEW', inner, y + 28, 14, COLORS.gold, 'left', 800);
+      text(ctx, 'DAMAGE PREVIEW', inner, y + 24, 14, COLORS.gold, 'left', 800);
       text(ctx, unit.name + '  →  ' + hoverUnit.name + ' (' + classOf(hoverUnit).name + ')',
-        inner, y + 54, 19, '#ffffff', 'left', 800);
-      text(ctx, 'Hit ' + Math.round(f.hit) + '%', inner, y + 86, 24,
+        inner, y + 48, 19, '#ffffff', 'left', 800, maxW);
+      text(ctx, 'Hit ' + Math.round(f.hit) + '%', inner, y + 76, 24,
         f.hit >= 75 ? COLORS.good : f.hit >= 55 ? COLORS.goldBright : COLORS.bad, 'left', 800);
-      text(ctx, 'DMG ' + f.dmgMin + '-' + f.dmgMax, inner + 130, y + 86, 24, '#ffffff', 'left', 800);
-      text(ctx, 'Crit ' + f.crit + '%', inner + 268, y + 86, 17, COLORS.textDim, 'left', 700);
+      text(ctx, 'DMG ' + f.dmgMin + '-' + f.dmgMax, inner + 130, y + 76, 24, '#ffffff', 'left', 800);
+      text(ctx, 'Crit ' + f.crit + '%', inner + 268, y + 76, 17, COLORS.textDim, 'left', 700);
       text(ctx, 'Foe HP ' + hoverUnit.hp + '/' + hoverUnit.maxHp +
         (hoverUnit.shield ? ' +Shield ' + hoverUnit.shield : '') +
-        (f.lethal ? '   LETHAL' : ''), inner, y + 110, 15,
+        (f.lethal ? '   LETHAL' : ''), inner, y + 98, 15,
         f.lethal ? COLORS.goldBright : COLORS.text, 'left', 800);
-      let cy = y + 132;
-      if (f.notes.length) cy = wrap(ctx, f.notes.join(' · '), inner, cy, maxW, 13.5, COLORS.textDim, 17);
+      let cy = y + 116;
+      if (f.notes.length) cy = wrap(ctx, f.notes.join(' · '), inner, cy, maxW, 13.5, COLORS.textDim, 16);
       if (f.counter) {
         wrap(ctx, 'Counter: ' + hoverUnit.name + ' strikes back ' +
           Math.round(f.counter.hit) + '% for ~' + f.counter.dmg + ' DMG. Click to strike.',
-          inner, cy, maxW, 13.5, '#ffb08a', 17, 700);
+          inner, cy, maxW, 13.5, '#ffb08a', 16, 700);
       } else {
-        wrap(ctx, 'No counterattack from this range. Click to strike.', inner, cy, maxW, 13.5, COLORS.good, 17, 700);
+        wrap(ctx, 'No counterattack from this range. Click to strike.', inner, cy, maxW, 13.5, COLORS.good, 16, 700);
       }
       return;
     }
@@ -313,15 +324,15 @@ function drawActionsAndLegend(ctx, state) {
   ctx.fillRect(lx, 486, 22, 16);
   ctx.strokeRect(lx, 486, 22, 16);
   ctx.fillStyle = '#ff6a5e';
-  ctx.save(); ctx.translate(lx + 132, 494); ctx.rotate(Math.PI / 4); ctx.fillRect(-5, -5, 10, 10); ctx.restore();
+  ctx.save(); ctx.translate(lx + 124, 494); ctx.rotate(Math.PI / 4); ctx.fillRect(-5, -5, 10, 10); ctx.restore();
   ctx.fillStyle = COLORS.abilityFill;
   ctx.strokeStyle = '#ffb060';
-  ctx.fillRect(lx + 252, 486, 22, 16);
-  ctx.strokeRect(lx + 252, 486, 22, 16);
+  ctx.fillRect(lx + 264, 486, 22, 16);
+  ctx.strokeRect(lx + 264, 486, 22, 16);
   ctx.restore();
-  text(ctx, '= move', lx + 28, 499, 13.5, COLORS.text);
-  text(ctx, '= weapon range', lx + 144, 499, 13.5, COLORS.text);
-  text(ctx, '= ability target', lx + 280, 499, 13.5, COLORS.text);
+  text(ctx, '= move', lx + 28, 499, 13.5, COLORS.text, 'left', 600, 84);
+  text(ctx, '= weapon range', lx + 136, 499, 13.5, COLORS.text, 'left', 600, 122);
+  text(ctx, '= ability target', lx + 292, 499, 13.5, COLORS.text, 'left', 600, 128);
   wrap(ctx, 'Flanking (ally beside the foe): +12% hit, +2 DMG. Cover and high ground change every shot — check the preview.',
     lx, 522, PANEL_W - 32, 13, COLORS.textDim, 17);
 }
@@ -332,11 +343,11 @@ function drawLog(ctx, state) {
   panelBox(ctx, x, y, PANEL_W, 154, '#101a14');
   text(ctx, 'BATTLE LOG', x + 16, y + 24, 12.5, COLORS.gold, 'left', 800);
   const colors = { gold: COLORS.goldBright, good: COLORS.good, bad: COLORS.bad, hero: '#9adfee', dim: COLORS.textDim };
-  const lines = state.log.slice(-6);
+  const lines = state.log.slice(-5);
   let cy = y + 46;
   for (const entry of lines) {
+    if (cy > y + 130) break;
     cy = wrap(ctx, entry.text, x + 16, cy, PANEL_W - 32, 13.5, colors[entry.kind] || COLORS.text, 17);
-    if (cy > y + 146) break;
   }
 }
 
@@ -356,11 +367,11 @@ function drawBanner(ctx) {
   ctx.restore();
 }
 
-function overlayCard(ctx, w, h) {
-  ctx.fillStyle = 'rgba(6,10,8,0.72)';
+function overlayCard(ctx, w, h, dim = 0.72, centerX = VIEW_W / 2, centerY = VIEW_H / 2) {
+  ctx.fillStyle = 'rgba(6,10,8,' + dim + ')';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  const x = (VIEW_W - w) / 2;
-  const y = (VIEW_H - h) / 2;
+  const x = centerX - w / 2;
+  const y = centerY - h / 2;
   panelBox(ctx, x, y, w, h, '#18261e');
   ctx.strokeStyle = COLORS.gold;
   ctx.lineWidth = 2;
@@ -395,31 +406,34 @@ function drawEndCard(ctx, state) {
   const s = state.stats;
   const isVictory = state.screen === 'victory';
   const isClear = state.screen === 'mapclear';
-  const { x, y } = overlayCard(ctx, 680, 440);
+  // Compact card parked over the side panel, light dim: the heroes who
+  // earned this stay visible on the board beside it.
+  const { x, y } = overlayCard(ctx, 520, 430, 0.32, 982, 338);
   text(ctx, isVictory ? 'THE BANNER STANDS' : isClear ? 'MAP CLEARED' : 'THE BANNER FALLS',
-    x + 340, y + 76, 42, isVictory || isClear ? COLORS.goldBright : COLORS.bad, 'center', 800);
+    x + 260, y + 64, 38, isVictory || isClear ? COLORS.goldBright : COLORS.bad, 'center', 800, 480);
   text(ctx, isVictory
     ? 'Warlord Kargath is dead and the ford runs clear again.'
     : isClear
       ? MAPS[state.mapIndex].name + ' is yours. Heroes mend 60%, the fallen return, +1 ATK.'
       : 'The Ashen Host holds ' + MAPS[state.mapIndex].name + '. Regroup and try again.',
-    x + 340, y + 112, 17, COLORS.text, 'center');
+    x + 260, y + 96, 15.5, COLORS.text, 'center', 600, 472);
   const rows = [
     ['Maps cleared', s.mapsCleared + ' / ' + MAPS.length],
     ['Foes felled', String(s.felled)],
     ['Damage dealt', String(s.dealt)],
     ['Damage taken', String(s.taken)],
+    ['Rounds fought', String(s.rounds)],
     ['Heroes standing', livingUnits(state, 'hero').length + ' / 5'],
   ];
   rows.forEach(([label, value], i) => {
-    text(ctx, label, x + 190, y + 162 + i * 34, 17, COLORS.textDim);
-    text(ctx, value, x + 490, y + 162 + i * 34, 19, '#ffffff', 'right', 800);
+    text(ctx, label, x + 96, y + 140 + i * 32, 17, COLORS.textDim);
+    text(ctx, value, x + 424, y + 140 + i * 32, 19, '#ffffff', 'right', 800);
   });
-  if (isClear) button(ctx, 'next', x + 190, y + 348, 300, 54, 'NEXT MAP →', true, true);
-  else if (isVictory) button(ctx, 'restart', x + 190, y + 348, 300, 54, 'PLAY AGAIN', true, true);
+  if (isClear) button(ctx, 'next', x + 110, y + 348, 300, 54, 'NEXT MAP →', true, true);
+  else if (isVictory) button(ctx, 'restart', x + 110, y + 348, 300, 54, 'PLAY AGAIN', true, true);
   else {
-    button(ctx, 'retry', x + 90, y + 348, 240, 54, 'RETRY MAP', true, true);
-    button(ctx, 'restart', x + 350, y + 348, 240, 54, 'NEW CAMPAIGN', true);
+    button(ctx, 'retry', x + 36, y + 348, 216, 54, 'RETRY MAP', true, true);
+    button(ctx, 'restart', x + 268, y + 348, 216, 54, 'NEW CAMPAIGN', true);
   }
 }
 
@@ -437,7 +451,7 @@ function drawHelp(ctx) {
     'Cinder Nova blasts a + and burns (friendly fire!) · Mend heals and cleanses · Skewer',
     'pierces into the unit behind. Cooldowns tick down each round.',
     'TERRAIN — Thornwood/ruins: cover. High ground: +1 range, +10% hit, +2 DMG for shooters.',
-    'Ember cracks: 3 damage if you end there (brutes knock you in). Wayshrine: heal 5.',
+    'Ember cracks: 3 damage if you end there (brutes knock you in). Wayshrine: heroes heal 5.',
     'STATUSES — Burning/Venom tick at the start of that unit turn. Marked and Slowed fade.',
     'INTENT — The red chip over each foe names the hero it hunts. Shield or move them.',
     'KEYS — Arrows move the cursor, Enter confirms, A ability, W wait, Esc cancels, M mute.',
@@ -448,7 +462,6 @@ function drawHelp(ctx) {
 
 export function drawUI(ctx, state) {
   uiButtons.length = 0;
-  currentGrid = state.grid;
   drawTopBar(ctx, state);
   drawTurnOrder(ctx, state);
   if (state.screen !== 'title') {

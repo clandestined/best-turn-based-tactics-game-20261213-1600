@@ -52,6 +52,31 @@ export function reachableTiles(state, unit) {
   return best;
 }
 
+// Dijkstra distance field over terrain costs from one tile, ignoring units.
+// Used by the AI so rivers and walls route movement instead of Manhattan
+// distance trapping units against them. Impassable tiles stay Infinity.
+export function pathDistances(state, fromX, fromY) {
+  const dist = Array.from({ length: ROWS }, () => Array(COLS).fill(Infinity));
+  dist[fromY][fromX] = 0;
+  const queue = [{ x: fromX, y: fromY, cost: 0 }];
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const cur = queue.shift();
+    if (cur.cost > dist[cur.y][cur.x]) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cur.x + dx, ny = cur.y + dy;
+      if (!inBoard(nx, ny)) continue;
+      const step = TERRAIN[terrainAt(state, nx, ny)].cost;
+      if (step >= 99) continue;
+      const cost = cur.cost + step;
+      if (cost >= dist[ny][nx]) continue;
+      dist[ny][nx] = cost;
+      queue.push({ x: nx, y: ny, cost });
+    }
+  }
+  return dist;
+}
+
 // Walls block shots: sample the line between tile centres.
 export function hasLineOfSight(state, ax, ay, bx, by) {
   const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2;
@@ -84,22 +109,22 @@ export function canAttack(state, attacker, defender, fromX = attacker.x, fromY =
 }
 
 // Flanking: an ally of the attacker stands beside the defender (not the attacker).
-export function isFlanked(state, attacker, defender) {
+export function isFlanked(state, attacker, defender, defX = defender.x, defY = defender.y) {
   return livingUnits(state, attacker.side).some(
-    (u) => u !== attacker && manhattan(u.x, u.y, defender.x, defender.y) === 1,
+    (u) => u !== attacker && manhattan(u.x, u.y, defX, defY) === 1,
   );
 }
 
-// The full combat forecast shown in the damage preview panel.
-export function forecast(state, attacker, defender, opts = {}) {
+// One strike's maths, attacker at (ax, ay) hitting defender at (dx, dy).
+// forecast() and the counterattack preview both run through this, and
+// battle.js resolves strikes from forecast(), so previews cannot lie.
+function strikeMath(state, attacker, defender, ax, ay, dx, dy) {
   const ac = classOf(attacker);
   const dc = classOf(defender);
-  const fromX = opts.fromX ?? attacker.x;
-  const fromY = opts.fromY ?? attacker.y;
-  const defTerrain = TERRAIN[terrainAt(state, defender.x, defender.y)];
-  const onHill = terrainAt(state, fromX, fromY) === 'H';
-  const flanked = isFlanked(state, attacker, defender);
-  const dist = manhattan(fromX, fromY, defender.x, defender.y);
+  const defTerrain = TERRAIN[terrainAt(state, dx, dy)];
+  const onHill = terrainAt(state, ax, ay) === 'H';
+  const flanked = isFlanked(state, attacker, defender, dx, dy);
+  const dist = manhattan(ax, ay, dx, dy);
 
   const notes = [];
   let hit = ac.ranged ? 85 : 92;
@@ -118,22 +143,45 @@ export function forecast(state, attacker, defender, opts = {}) {
   if (attacker.classId === 'lancer' && attacker.movedTiles >= 3) dmg += 3;
   if (defender.marked > 0) dmg += 4;
   dmg = Math.max(1, dmg);
+  return { hit, dmg, notes, flanked };
+}
 
-  // Counterattack forecast: defender strikes back if the attacker is in its range.
+// The full combat forecast shown in the damage preview panel.
+export function forecast(state, attacker, defender, opts = {}) {
+  const fromX = opts.fromX ?? attacker.x;
+  const fromY = opts.fromY ?? attacker.y;
+  const main = strikeMath(state, attacker, defender, fromX, fromY, defender.x, defender.y);
+
+  // Counterattack forecast: the defender strikes back with the very same
+  // maths (cover, flank, high ground, mark, long shot, charge), scaled
+  // to 70% exactly as battle.js resolves the counter strike.
   let counter = null;
-  if (!opts.noCounter && canAttack(state, defender, attacker, defender.x, defender.y)
-      && manhattan(defender.x, defender.y, fromX, fromY) >= dc.rangeMin
-      && manhattan(defender.x, defender.y, fromX, fromY) <= weaponRange(state, defender).max) {
-    const cHit = clamp((dc.ranged ? 85 : 92) - TERRAIN[terrainAt(state, fromX, fromY)].evade, 40, 98);
-    const cDmg = Math.max(1, Math.round((dc.atk + defender.atkBonus - ac.def
-      - TERRAIN[terrainAt(state, fromX, fromY)].def) * 0.7));
-    counter = { hit: cHit, dmg: cDmg };
+  if (!opts.noCounter) {
+    const probe = { ...attacker, x: fromX, y: fromY };
+    if (canAttack(state, defender, probe)) {
+      const c = strikeMath(state, defender, attacker, defender.x, defender.y, fromX, fromY);
+      counter = { hit: c.hit, dmg: Math.max(1, Math.round(c.dmg * 0.7)), notes: c.notes };
+    }
   }
   return {
-    hit, dmgMin: Math.max(1, dmg - 1), dmgMax: dmg + 1, dmg,
-    crit: 10, notes, counter, flanked,
-    lethal: dmg - 1 >= defender.hp + defender.shield,
+    hit: main.hit, dmgMin: Math.max(1, main.dmg - 1), dmgMax: main.dmg + 1, dmg: main.dmg,
+    crit: 10, notes: main.notes, counter, flanked: main.flanked,
+    lethal: main.dmg - 1 >= defender.hp + defender.shield,
   };
+}
+
+// Ability reach from a tile: ranged abilities (Mark, Venom, Mend, Nova)
+// gain +1 range on high ground and need line of sight past keep walls,
+// exactly like ranged weapons. Melee abilities are adjacent, so LOS is moot.
+export function canUseAbilityAt(state, unit, tx, ty, fromX = unit.x, fromY = unit.y) {
+  const ab = classOf(unit).ability;
+  if (ab.kind === 'self') return tx === fromX && ty === fromY;
+  let max = ab.rangeMax;
+  if (classOf(unit).ranged && terrainAt(state, fromX, fromY) === 'H') max += 1;
+  const d = manhattan(fromX, fromY, tx, ty);
+  if (d < ab.rangeMin || d > max) return false;
+  if (ab.rangeMax > 1 && !hasLineOfSight(state, fromX, fromY, tx, ty)) return false;
+  return true;
 }
 
 // Tiles an ability can target from the unit's current position.
@@ -143,12 +191,9 @@ export function abilityTargets(state, unit) {
   if (ab.kind === 'self') return [{ x: unit.x, y: unit.y, unit }];
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
-      const d = manhattan(unit.x, unit.y, x, y);
-      if (d < ab.rangeMin || d > ab.rangeMax) continue;
+      if (!canUseAbilityAt(state, unit, x, y)) continue;
       if (ab.kind === 'tile') {
-        if (terrainAt(state, x, y) !== '#' && hasLineOfSight(state, unit.x, unit.y, x, y)) {
-          out.push({ x, y, unit: unitAt(state, x, y) });
-        }
+        if (TERRAIN[terrainAt(state, x, y)].cost < 99) out.push({ x, y, unit: unitAt(state, x, y) });
       } else {
         const u = unitAt(state, x, y);
         if (!u) continue;

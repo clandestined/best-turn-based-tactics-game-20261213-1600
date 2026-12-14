@@ -6,11 +6,11 @@ export const CLASSES = {
     hp: 38, atk: 9, def: 4, move: 4, speed: 5, rangeMin: 1, rangeMax: 1,
     weapon: 'Oathblade', ranged: false,
     ability: { name: 'Bulwark', cooldown: 3, kind: 'self',
-      blurb: 'Shield self + adjacent allies for 7. They take hits for each other.' },
+      blurb: 'Shield self + adjacent allies for 7 — a wall of light that soaks hits before HP.' },
     colors: { main: '#2e7fb8', trim: '#ffd97a', skin: '#e8b48c' },
   },
   archer: {
-    name: 'Archer', heroName: 'Tobin', role: 'Longbow',
+    name: 'Archer', heroName: 'Tobin', role: 'Marksman',
     hp: 24, atk: 9, def: 1, move: 5, speed: 8, rangeMin: 2, rangeMax: 3,
     weapon: 'Yew Longbow', ranged: true,
     ability: { name: 'Marking Shot', cooldown: 2, kind: 'enemy', rangeMin: 2, rangeMax: 4,
@@ -34,7 +34,7 @@ export const CLASSES = {
     colors: { main: '#e8e0cc', trim: '#e8b44a', skin: '#f0c8a0' },
   },
   lancer: {
-    name: 'Lancer', heroName: 'Piotr', role: 'Banner Spear',
+    name: 'Lancer', heroName: 'Piotr', role: 'Banner Bearer',
     hp: 30, atk: 10, def: 2, move: 6, speed: 9, rangeMin: 1, rangeMax: 1,
     weapon: 'Banner Spear', ranged: false,
     ability: { name: 'Skewer', cooldown: 2, kind: 'enemy', rangeMin: 1, rangeMax: 1,

@@ -4,7 +4,7 @@
 import { TERRAIN, manhattan, makeRng } from './config.js';
 import { MAPS } from './maps.js';
 import { makeUnit, classOf } from './units.js';
-import { reachableTiles, canAttack, forecast, terrainAt, unitAt, livingUnits, novaTiles } from './rules.js';
+import { reachableTiles, canAttack, canUseAbilityAt, forecast, terrainAt, unitAt, livingUnits, novaTiles } from './rules.js';
 import { planEnemyTurn, refreshIntents } from './ai.js';
 import { burst, ring, floatText, shootProjectile, showBanner, addShake } from './effects.js';
 import { sfx } from './audio.js';
@@ -39,7 +39,6 @@ export function newCampaign(seed) {
     mapIndex: 0,
     grid: [],
     units: [],
-    heroesCarry: null,
     round: 1,
     order: [],
     turnIndex: 0,
@@ -47,7 +46,6 @@ export function newCampaign(seed) {
     mode: 'move', // move | ability
     hover: { x: -1, y: -1 },
     cursor: { x: 1, y: 3 },
-    inspectId: null,
     helpOpen: false,
     busy: false,
     log: [],
@@ -91,8 +89,8 @@ export function startMap(state, mapIndex, carry) {
   state.round = 1;
   state.screen = 'battle';
   state.log = [];
-  state.inspectId = null;
   logMsg(state, map.name + ' — ' + map.objective + '.', 'gold');
+  logMsg(state, map.brief, 'dim');
   beginRound(state, true);
 }
 
@@ -234,13 +232,19 @@ async function terrainAtTurnEnd(state, unit) {
     logMsg(state, unit.name + ' ends on ember cracks and burns for 3.', 'bad');
     await waitSeconds(0.4);
     applyDamage(state, unit, 3, null, true);
-  } else if (t === 'S' && unit.hp < unit.maxHp) {
+  } else if (t === 'S' && unit.side === 'hero'
+      && (unit.hp < unit.maxHp || unit.burn > 0 || unit.venom > 0)) {
+    // The wayshrine answers heroes only — foes camping it gain nothing,
+    // so a 1v1 against a mender can never stall forever. It cleanses
+    // even at full HP.
     const healed = Math.min(5, unit.maxHp - unit.hp);
     unit.hp += healed;
     unit.burn = 0; unit.venom = 0;
-    floatText(unit.x, unit.y, 'Shrine +' + healed, '#7ee2a0');
+    floatText(unit.x, unit.y, healed > 0 ? 'Shrine +' + healed : 'Shrine cleanses', '#7ee2a0');
     ring(unit.x, unit.y, '#7ee2a0');
-    logMsg(state, 'The wayshrine mends ' + unit.name + ' for ' + healed + '.', 'good');
+    logMsg(state, healed > 0
+      ? 'The wayshrine mends ' + unit.name + ' for ' + healed + ' and cleanses.'
+      : 'The wayshrine cleanses ' + unit.name + '.', 'good');
     sfx.heal();
     await waitSeconds(0.4);
   }
@@ -312,7 +316,10 @@ async function strike(state, attacker, defender, opts = {}) {
 
   const roll = state.rng() * 100;
   if (roll > f.hit) {
-    const why = f.notes.find((n) => n.includes('cover')) || 'a sidestep';
+    // Name the real negative modifier: cover first, then a long shot.
+    const why = f.notes.find((n) => n.includes('cover'))
+      || f.notes.find((n) => n.includes('Long shot'))
+      || 'a sidestep';
     floatText(defender.x, defender.y, 'MISS', '#d8e2d0', true);
     floatText(defender.x, defender.y, why, '#b9c4b2');
     logMsg(state, attacker.name + ' misses ' + defender.name + ' (' + Math.round(f.hit) +
@@ -538,10 +545,7 @@ async function runEnemyActivation(state, unit) {
     await performAttack(state, unit, plan.action.target);
   } else if (plan.action.kind === 'ability') {
     const target = plan.action.target;
-    const ab = classOf(unit).ability;
-    const inRange = ab.kind === 'self'
-      || (target && manhattan(unit.x, unit.y, target.x, target.y) >= ab.rangeMin
-        && manhattan(unit.x, unit.y, target.x, target.y) <= ab.rangeMax);
+    const inRange = target && canUseAbilityAt(state, unit, target.x, target.y);
     if (inRange && unit.cooldown <= 0) await performAbility(state, unit, target);
     else if (target && target.alive && canAttack(state, unit, target)) {
       await performAttack(state, unit, target);

@@ -10,7 +10,7 @@ import { logMsg } from './battle.js';
 import { floatText, resetFx } from './effects.js';
 
 // placements: [classId, side, x, y, hpOrNull, tweaks]
-function buildScene(state, mapIndex, placements, activeName, round) {
+function buildScene(state, mapIndex, placements, activeName, round, stats = {}) {
   const map = MAPS[mapIndex];
   state.mapIndex = mapIndex;
   state.grid = map.grid.map((row) => row.split(''));
@@ -27,7 +27,7 @@ function buildScene(state, mapIndex, placements, activeName, round) {
   state.busy = false;
   state.mode = 'move';
   state.log = [];
-  state.stats = { dealt: 74, taken: 41, felled: 5, rounds: round, mapsCleared: mapIndex };
+  state.stats = { dealt: 74, taken: 41, felled: 5, rounds: round, mapsCleared: mapIndex, ...stats };
   const living = state.units.filter((u) => u.alive);
   const active = living.find((u) => u.name === activeName) || living[0];
   // Initiative strip in true speed order; earlier units have already acted.
@@ -70,35 +70,39 @@ export function stageShot(state, name) {
       ['shaman', 'enemy', 8, 4, 21, null],
       ['stinger', 'enemy', 7, 6, 15, { name: 'Nyx' }],
       ['brute', 'enemy', 8, 6, 32, { name: 'Brakk' }],
-    ], 'Tobin', 3);
+    ], 'Tobin', 3, { dealt: 152, taken: 63, felled: 5, rounds: 6 });
     state.hover = { x: 7, y: 2 };
-    logMsg(state, 'Sef sets Ghor the Brute Burning — 3 damage a turn.', 'good');
-    logMsg(state, 'Mara raises Bulwark: shield +7 on the front line.', 'hero');
+    logMsg(state, 'Ghor is Burning — 3 damage at his turn.', 'bad');
+    logMsg(state, 'Mara raises Bulwark: shield +7.', 'hero');
     logMsg(state, 'Tobin marks Morvain: +4 damage from every hit.', 'good');
     logMsg(state, 'Tobin the Archer — move, then act.', 'hero');
     return archer;
   }
   if (name === 'nova') {
-    // Cinder Nova targeting: three foes in the blast — and Piotr too.
-    const pyro = buildScene(state, 1, [
-      ['vanguard', 'hero', 2, 3, 29, { atkBonus: 1 }],
-      ['lancer', 'hero', 4, 3, 19, { atkBonus: 1, slowed: 2 }],
-      ['archer', 'hero', 1, 2, 16, { atkBonus: 1 }],
-      ['pyromancer', 'hero', 3, 4, 20, { atkBonus: 1 }],
-      ['cleric', 'hero', 2, 6, 22, { atkBonus: 1 }],
-      ['brute', 'enemy', 5, 3, 27, null],
-      ['stinger', 'enemy', 5, 2, 14, null],
+    // Ember Ford, round 2: the fight is on the bridge. Sef lines up a
+    // Cinder Nova on Ghor — the blast catches Vex and Nyx too, and Piotr
+    // on the bridge planks. Full Map 1 roster: all 5 foes still standing.
+    const pyro = buildScene(state, 0, [
+      ['vanguard', 'hero', 3, 3, 31, null],
+      ['lancer', 'hero', 4, 4, 24, { slowed: 2 }],
+      ['archer', 'hero', 2, 2, 20, null],
+      ['pyromancer', 'hero', 3, 5, 20, null],
+      ['cleric', 'hero', 2, 6, 24, null],
+      ['brute', 'enemy', 5, 4, 27, null],
+      ['stinger', 'enemy', 5, 3, 14, null],
+      ['stinger', 'enemy', 6, 4, 16, { name: 'Nyx' }],
       ['hexer', 'enemy', 6, 3, 18, null],
-      ['shaman', 'enemy', 8, 4, 18, null],
-      ['stinger', 'enemy', 7, 5, 19, { name: 'Nyx' }],
-    ], 'Sef', 2);
+      ['brute', 'enemy', 8, 6, 32, { name: 'Brakk' }],
+    ], 'Sef', 2, { dealt: 24, taken: 26, felled: 0, rounds: 1, mapsCleared: 0 });
     state.mode = 'ability';
-    state.hover = { x: 5, y: 3 };
-    state.cursor = { x: 5, y: 3 };
-    logMsg(state, 'Tobin misses Vex (65% to hit — thornwood cover -20%).', 'dim');
-    logMsg(state, 'Vex hamstrings Piotr: -2 Move.', 'bad');
+    state.hover = { x: 5, y: 4 };
+    state.cursor = { x: 5, y: 4 };
+    // Ghor (adjacent, no cover, no flank) really does miss at 92%.
+    logMsg(state, 'Ghor misses Piotr (92% to hit — a sidestep).', 'dim');
+    logMsg(state, 'Piotr is hamstrung: -2 Move.', 'bad');
     logMsg(state, 'Sef the Pyromancer — move, then act.', 'hero');
-    floatText(5, 2, 'MISS', '#d8e2d0', true);
+    floatText(4, 4, 'MISS', '#d8e2d0', true);
+    floatText(4, 4, 'a sidestep', '#b9c4b2');
     return pyro;
   }
   if (name === 'boss') {
@@ -115,12 +119,12 @@ export function stageShot(state, name) {
       ['hexer', 'enemy', 9, 2, 11, null],
       ['shaman', 'enemy', 8, 5, 21, null],
       ['stinger', 'enemy', 5, 4, 9, null],
-    ], 'Piotr', 4);
+    ], 'Piotr', 4, { dealt: 341, taken: 96, felled: 12, rounds: 12 });
     state.hover = { x: 7, y: 3 };
     logMsg(state, 'Kargath cleaves Mara and Piotr for 8!', 'bad');
-    logMsg(state, 'Ilsa mends Piotr for 12 and cleanses.', 'good');
+    logMsg(state, 'Piotr charges in — charge momentum +3 DMG.', 'hero');
     logMsg(state, 'Tobin marks Kargath: +4 damage from every hit.', 'good');
-    logMsg(state, 'Piotr the Lancer — move, then act.', 'hero');
+    logMsg(state, 'Piotr has moved — now strike, Skewer, or Wait.', 'hero');
     return lancer;
   }
   if (name === 'victory') {
@@ -134,8 +138,9 @@ export function stageShot(state, name) {
       ['brute', 'enemy', 6, 4, 0, { alive: false }],
     ], 'Mara', 6);
     state.screen = 'victory';
-    state.stats = { dealt: 231, taken: 118, felled: 17, rounds: 14, mapsCleared: 3 };
-    logMsg(state, 'Piotr hits Kargath for 16 (critical!) — flanked.', 'good');
+    // 17 foes hold 416 HP in total; 468 dealt covers overkill and shields.
+    state.stats = { dealt: 468, taken: 118, felled: 17, rounds: 14, mapsCleared: 3 };
+    logMsg(state, 'Piotr hits Kargath for 24 (critical!) — flanked.', 'good');
     logMsg(state, 'Kargath the Warlord has fallen.', 'gold');
     logMsg(state, 'Victory on Map 3 · The Ashen Keep!', 'gold');
     return hero;

@@ -45,7 +45,13 @@ export function ring(x, y, color) {
 
 export function floatText(x, y, text, color = '#ffffff', big = false) {
   const { px, py } = tileCenter(x, y);
-  fx.floaters.push({ x: px, y: py - 44, text, color, big, age: 0, life: big ? 1.5 : 1.15 });
+  // Stacked floaters on one tile (MISS + its reason, damage + shield)
+  // step downward so each line stays readable instead of overprinting.
+  const stacked = fx.floaters.filter((f) => f.tileX === x && f.tileY === y && f.age < 0.7).length;
+  fx.floaters.push({
+    x: px, y: py - 46 + stacked * 27, text, color, big,
+    age: 0, life: big ? 1.5 : 1.15, tileX: x, tileY: y,
+  });
 }
 
 export function shootProjectile(from, to, color, arc = 46) {

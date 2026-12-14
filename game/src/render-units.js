@@ -95,8 +95,8 @@ const PAINTERS = {
     // Tall bent hat.
     ctx.fillStyle = '#8a3d20';
     ctx.beginPath();
-    ctx.moveTo(-13, -24); ctx.lineTo(13, -24); ctx.lineTo(4, -46);
-    ctx.quadraticCurveTo(14, -50, 16, -42); ctx.lineTo(8, -40);
+    ctx.moveTo(-13, -24); ctx.lineTo(13, -24); ctx.lineTo(4, -40);
+    ctx.quadraticCurveTo(14, -44, 16, -37); ctx.lineTo(8, -35);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle = c.trim;
     ctx.fillRect(-13, -26, 26, 4);
@@ -150,15 +150,15 @@ const PAINTERS = {
     ctx.lineTo(10, -25); ctx.quadraticCurveTo(0, -31, -9, -25);
     ctx.closePath(); ctx.fill();
     // Banner spear, taller than the unit.
-    limb(ctx, 15, 20, 19, -48, 3.5, '#6e5233');
+    limb(ctx, 15, 20, 19, -41, 3.5, '#6e5233');
     ctx.fillStyle = '#dfe8ee';
     ctx.beginPath();
-    ctx.moveTo(19, -58); ctx.lineTo(23, -46); ctx.lineTo(15, -46);
+    ctx.moveTo(19, -50); ctx.lineTo(23, -39); ctx.lineTo(15, -39);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle = c.trim;
     ctx.beginPath();
-    ctx.moveTo(19, -44);
-    ctx.quadraticCurveTo(34 + Math.sin(fx.time * 5) * 2, -40, 19, -32);
+    ctx.moveTo(19, -37);
+    ctx.quadraticCurveTo(34 + Math.sin(fx.time * 5) * 2, -34, 19, -27);
     ctx.closePath(); ctx.fill();
     limb(ctx, 8, -2, 16, -12, 5, c.main);
   },
@@ -217,10 +217,10 @@ const PAINTERS = {
     ctx.fillStyle = '#3c2649';
     ctx.beginPath(); ctx.ellipse(0, -25, 19, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(-10, -25); ctx.quadraticCurveTo(-6, -48, 8, -50);
-    ctx.quadraticCurveTo(4, -38, 10, -25); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-10, -25); ctx.quadraticCurveTo(-6, -42, 8, -44);
+    ctx.quadraticCurveTo(4, -34, 10, -25); ctx.closePath(); ctx.fill();
     ctx.fillStyle = c.trim;
-    ctx.beginPath(); ctx.arc(8, -49, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, -43, 3.4, 0, Math.PI * 2); ctx.fill();
     // Venom vial.
     limb(ctx, 9, -4, 19, -12, 4.5, c.main);
     ctx.fillStyle = '#9ee26e';
@@ -238,9 +238,9 @@ const PAINTERS = {
     for (const s of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(s * 6, -27);
-      ctx.quadraticCurveTo(s * 16, -38, s * 15, -48);
-      ctx.moveTo(s * 11, -36); ctx.lineTo(s * 19, -40);
-      ctx.moveTo(s * 14, -43); ctx.lineTo(s * 21, -45);
+      ctx.quadraticCurveTo(s * 16, -35, s * 15, -43);
+      ctx.moveTo(s * 11, -33); ctx.lineTo(s * 19, -37);
+      ctx.moveTo(s * 14, -39); ctx.lineTo(s * 21, -41);
       ctx.stroke();
     }
     ctx.fillStyle = '#e8e0cc';
@@ -285,38 +285,58 @@ const PAINTERS = {
   },
 };
 
-function statusPips(ctx, unit, cx, topY) {
+// Status pills sit in a compact row inside the unit's own tile, just above
+// the name plate, clamped so they never spill into a neighbouring tile.
+function statusPips(ctx, unit, tileX, topY) {
   const pips = [];
-  if (unit.burn > 0) pips.push(['BURN ' + unit.burn, '#ff7a3c']);
-  if (unit.venom > 0) pips.push(['VENOM ' + unit.venom, '#7ac74f']);
+  if (unit.burn > 0) pips.push(['BURN' + unit.burn, '#ff7a3c']);
+  if (unit.venom > 0) pips.push(['VENOM' + unit.venom, '#7ac74f']);
   if (unit.marked > 0) pips.push(['MARKED', '#e8b44a']);
   if (unit.slowed > 0) pips.push(['SLOWED', '#9a86d8']);
-  if (unit.shield > 0) pips.push(['SHIELD ' + unit.shield, '#4aa8d8']);
-  ctx.font = '800 10px Georgia, serif';
-  let total = 0;
-  for (const [label] of pips) total += ctx.measureText(label).width + 12;
-  let x = cx - total / 2;
-  for (const [label, color] of pips) {
-    const w = ctx.measureText(label).width + 9;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x, topY, w, 14, 7);
-    ctx.fill();
-    ctx.fillStyle = '#101a17';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, x + w / 2, topY + 10.5);
-    x += w + 3;
-  }
+  if (unit.shield > 0) pips.push(['SHIELD' + unit.shield, '#4aa8d8']);
+  if (!pips.length) return;
+  ctx.font = '800 9px Georgia, serif';
+  const widths = pips.map(([label]) => ctx.measureText(label).width + 8);
+  // Wrap into rows that fit the tile; extra rows stack upward inside it.
+  const rows = [[]];
+  let rowW = 0;
+  pips.forEach((pip, i) => {
+    const w = widths[i] + (rows[rows.length - 1].length ? 3 : 0);
+    if (rowW + w > TILE - 2 && rows[rows.length - 1].length) { rows.push([]); rowW = 0; }
+    rows[rows.length - 1].push(i);
+    rowW += widths[i] + 3;
+  });
+  rows.forEach((row, r) => {
+    const total = row.reduce((a, i) => a + widths[i], 0) + (row.length - 1) * 3;
+    let x = Math.max(tileX + 1, Math.min(tileX + TILE - 1 - total, tileX + TILE / 2 - total / 2));
+    const y = topY - (rows.length - 1 - r) * 13;
+    for (const i of row) {
+      const [label, color] = pips[i];
+      const w = widths[i];
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#101a17';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x + w / 2, y + 9.5);
+      x += w + 3;
+    }
+  });
 }
 
 export function drawUnits(ctx, state) {
   const sorted = [...state.units].filter((u) => u.alive)
     .sort((a, b) => (a.ry ?? a.y) - (b.ry ?? b.y));
   for (const unit of sorted) {
-    const cx = BOARD_X + (unit.rx ?? unit.x) * TILE + TILE / 2;
-    const baseY = BOARD_Y + (unit.ry ?? unit.y) * TILE + TILE / 2 + 24;
+    // Every label lives inside this tile: intent chip at the top, status
+    // pills above the name plate, name + HP plate along the bottom edge.
+    const tileX = BOARD_X + (unit.rx ?? unit.x) * TILE;
+    const tileY = BOARD_Y + (unit.ry ?? unit.y) * TILE;
+    const cx = tileX + TILE / 2;
+    const baseY = tileY + 52;
     const isActive = state.activeId === unit.id && state.screen === 'battle';
-    const bob = Math.sin(fx.time * 2.2 + unit.bobSeed) * 1.6;
+    const bob = Math.sin(fx.time * 2.2 + unit.bobSeed) * 1.2;
 
     // Ground ring: cyan for heroes, red for the Ashen Host.
     ctx.save();
@@ -324,21 +344,15 @@ export function drawUnits(ctx, state) {
     ctx.lineWidth = isActive ? 4 : 2.5;
     ctx.globalAlpha = isActive ? 0.95 : 0.75;
     ctx.beginPath();
-    ctx.ellipse(cx, baseY + 2, 27, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, baseY + 1, 24, 8, 0, 0, Math.PI * 2);
     ctx.stroke();
     if (isActive) {
-      const pulse = 30 + Math.sin(fx.time * 5) * 3;
+      const pulse = 27 + Math.sin(fx.time * 5) * 2.5;
       ctx.strokeStyle = '#ffd97a';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(cx, baseY + 2, pulse, pulse * 0.37, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, baseY + 1, pulse, pulse * 0.34, 0, 0, Math.PI * 2);
       ctx.stroke();
-      // Bouncing chevron over the active unit.
-      const cy = baseY - 86 + Math.sin(fx.time * 5) * 3;
-      ctx.fillStyle = '#ffd97a';
-      ctx.beginPath();
-      ctx.moveTo(cx - 9, cy); ctx.lineTo(cx + 9, cy); ctx.lineTo(cx, cy + 11);
-      ctx.closePath(); ctx.fill();
     }
     ctx.restore();
 
@@ -346,10 +360,10 @@ export function drawUnits(ctx, state) {
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.ellipse(cx, baseY + 3, 22, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, baseY + 2, 20, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.translate(cx, baseY - 18 + bob);
-    const bulk = unit.classId === 'warlord' ? 1.34 : unit.classId === 'brute' ? 1.22 : 1.12;
+    ctx.translate(cx, tileY + 40 + bob);
+    const bulk = unit.classId === 'warlord' ? 1.18 : unit.classId === 'brute' ? 1.08 : 0.98;
     ctx.scale(unit.facing * bulk, bulk);
     if (unit.acted && state.screen === 'battle') ctx.globalAlpha = 0.72;
     PAINTERS[unit.classId](ctx, classOf(unit).colors);
@@ -362,57 +376,82 @@ export function drawUnits(ctx, state) {
     }
     ctx.restore();
 
-    // Name + HP bar (numbers always match the simulation).
-    const barW = 58;
-    const barX = cx - barW / 2;
-    const barY = baseY + 12;
-    ctx.save();
-    ctx.font = '800 12.5px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(10,16,13,0.85)';
-    const label = unit.name + '  ' + unit.hp + '/' + unit.maxHp;
-    ctx.strokeText(label, cx, barY + 20);
-    ctx.fillStyle = unit.side === 'hero' ? '#c9f2fa' : '#ffc9c2';
-    ctx.fillText(label, cx, barY + 20);
-    ctx.fillStyle = 'rgba(10,16,13,0.8)';
-    ctx.fillRect(barX - 1.5, barY - 1.5, barW + 3, 9);
-    const frac = Math.max(0, unit.hp / unit.maxHp);
-    ctx.fillStyle = frac > 0.5 ? '#5ec95e' : frac > 0.25 ? '#e8b44a' : '#e0524d';
-    ctx.fillRect(barX, barY, barW * frac, 6);
-    if (unit.shield > 0) {
-      ctx.fillStyle = '#8ad8ff';
-      ctx.fillRect(barX, barY - 4, Math.min(barW, unit.shield * 4), 3);
-    }
-    ctx.restore();
-
-    statusPips(ctx, unit, cx, baseY - 74);
-
-    // Enemy intent chip: who this foe means to hunt.
-    if (unit.side === 'enemy' && unit.intent && state.screen === 'battle') {
+    // Bouncing chevron on the active unit, inside its tile: centred for a
+    // hero, tucked under the intent chip's left end for a foe.
+    if (isActive) {
+      const foe = unit.side === 'enemy' && unit.intent;
+      const chX = foe ? tileX + 10 : cx;
+      const chY = (foe ? tileY + 19 : tileY + 2) + Math.sin(fx.time * 5) * 2;
       ctx.save();
-      ctx.font = '800 11px Georgia, serif';
-      const text = 'hunts ' + unit.intent;
-      const w = ctx.measureText(text).width + 26;
-      const x = cx - w / 2;
-      const y = baseY - 98;
-      ctx.fillStyle = 'rgba(46,16,18,0.92)';
-      ctx.strokeStyle = '#e0524d';
+      ctx.fillStyle = '#ffd97a';
+      ctx.strokeStyle = 'rgba(10,16,13,0.85)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(x, y, w, 17, 8);
+      ctx.moveTo(chX - 7, chY); ctx.lineTo(chX + 7, chY); ctx.lineTo(chX, chY + 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    statusPips(ctx, unit, tileX, tileY + 41);
+
+    // Name + HP plate along the tile's bottom edge, so adjacent units'
+    // labels stay separated by their own plates.
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,14,11,0.85)';
+    ctx.strokeStyle = unit.side === 'hero' ? 'rgba(57,194,215,0.65)' : 'rgba(224,82,77,0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(tileX + 2, tileY + 54, TILE - 4, 20, 4);
+    ctx.fill(); ctx.stroke();
+    const barW = TILE - 12;
+    const barX = tileX + 6;
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(barX, tileY + 56.5, barW, 4);
+    const frac = Math.max(0, unit.hp / unit.maxHp);
+    ctx.fillStyle = frac > 0.5 ? '#5ec95e' : frac > 0.25 ? '#e8b44a' : '#e0524d';
+    ctx.fillRect(barX, tileY + 56.5, barW * frac, 4);
+    if (unit.shield > 0) {
+      ctx.fillStyle = '#8ad8ff';
+      ctx.fillRect(barX + barW * frac, tileY + 56.5,
+        Math.min(barW * (1 - frac), unit.shield * 3), 4);
+    }
+    const label = unit.name + ' ' + unit.hp + '/' + unit.maxHp;
+    let size = 11;
+    ctx.font = '800 ' + size + 'px Georgia, serif';
+    while (ctx.measureText(label).width > TILE - 8 && size > 8.5) {
+      size -= 0.5;
+      ctx.font = '800 ' + size + 'px Georgia, serif';
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = unit.side === 'hero' ? '#c9f2fa' : '#ffc9c2';
+    ctx.fillText(label, cx, tileY + 71.5);
+    ctx.restore();
+
+    // Enemy intent chip at the top of its own tile: who this foe hunts.
+    if (unit.side === 'enemy' && unit.intent && state.screen === 'battle') {
+      ctx.save();
+      ctx.font = '800 9.5px Georgia, serif';
+      const text = 'hunts ' + unit.intent;
+      const w = Math.min(TILE - 2, ctx.measureText(text).width + 19);
+      const x = Math.max(tileX + 1, Math.min(tileX + TILE - 1 - w, cx - w / 2));
+      const y = tileY + 2;
+      ctx.fillStyle = 'rgba(46,16,18,0.92)';
+      ctx.strokeStyle = '#e0524d';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 14, 7);
       ctx.fill(); ctx.stroke();
       // Crosshair glyph.
       ctx.strokeStyle = '#ff8a7a';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x + 11, y + 8.5, 4.5, 0, Math.PI * 2);
-      ctx.moveTo(x + 11, y + 1); ctx.lineTo(x + 11, y + 5);
-      ctx.moveTo(x + 11, y + 12); ctx.lineTo(x + 11, y + 16);
+      ctx.arc(x + 8, y + 7, 3.4, 0, Math.PI * 2);
+      ctx.moveTo(x + 8, y + 1.5); ctx.lineTo(x + 8, y + 4.5);
+      ctx.moveTo(x + 8, y + 9.5); ctx.lineTo(x + 8, y + 12.5);
       ctx.stroke();
       ctx.fillStyle = '#ffd9d2';
       ctx.textAlign = 'left';
-      ctx.fillText(text, x + 20, y + 12.5);
+      ctx.fillText(text, x + 15, y + 10.5);
       ctx.restore();
     }
   }

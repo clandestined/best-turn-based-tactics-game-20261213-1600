@@ -155,7 +155,7 @@ function drawTerrainArt(ctx, t, x, y, px, py) {
     ctx.fillStyle = '#b8f2c8';
     ctx.font = '700 11px Georgia, serif';
     ctx.textAlign = 'right';
-    ctx.fillText('HEALS 5', px + TILE - 5, py + TILE - 6);
+    ctx.fillText('HERO +5', px + TILE - 5, py + TILE - 6);
   }
   if (t === '#') {
     ctx.fillStyle = '#4b515b';
@@ -225,16 +225,22 @@ export function drawBoard(ctx, state) {
         ctx.fill();
       }
     }
-    // Attack range markers: red diamonds on tiles in weapon range,
-    // corner brackets on foes that can be struck right now.
+  }
+
+  if (heroTurn && state.mode === 'move') {
+    // Attack range markers, shown before AND after moving (from the unit's
+    // current tile): red diamonds on empty tiles in weapon range, corner
+    // brackets only on actual foes that can be struck right now. Allies in
+    // range get no marker at all.
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        const foe = unitAt(state, x, y);
-        const probe = foe && foe.side === 'enemy' ? foe : { x, y, side: 'enemy', alive: true };
+        const occupant = unitAt(state, x, y);
+        if (occupant && occupant.side !== 'enemy') continue;
+        const probe = occupant || { x, y, side: 'enemy', alive: true };
         if (!canAttack(state, unit, probe)) continue;
         const px = BOARD_X + x * TILE;
         const py = BOARD_Y + y * TILE;
-        if (foe) {
+        if (occupant) {
           ctx.strokeStyle = '#ff6a5e';
           ctx.lineWidth = 4;
           const L = 18;

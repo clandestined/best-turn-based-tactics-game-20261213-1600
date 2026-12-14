@@ -24,12 +24,12 @@ Or serve `game/` with any static file server and open `game/index.html`.
   shields), Archer (Marking Shot: +4 damage from every hit), Pyromancer (Cinder Nova
   blast + Burning, friendly fire), Cleric (Mend + cleanse), Lancer (Skewer pierces
   through; charge momentum after moving 3+ tiles).
-- **6 enemy types** with a planning AI that weighs kills, wounded heroes, cover, high
+- **5 enemy types** with a planning AI that weighs kills, wounded heroes, cover, high
   ground and counterattack danger — and shows an intent chip naming who each foe hunts.
   Brutes knock you into ember cracks, hexers poison, shamans mend, and Warlord Kargath
   cleaves everyone beside him.
 - **Terrain that changes the plan**: thornwood and ruins give cover, high ground extends
-  range, rivers funnel you to the bridge, ember cracks burn, wayshrines heal, keep walls
+  range, rivers funnel you to the bridge, ember cracks burn, wayshrines mend heroes, keep walls
   block shots. Flanking grants +12% hit and +2 damage.
 - **Honest damage previews** before every strike: hit %, damage range, crit chance,
   cover/flank/high-ground notes, lethality, and the counterattack you will eat. Misses
